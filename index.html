@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rampa garaje 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#e9edf1;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0;touch-action:none}
+  .bar{position:fixed;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;pointer-events:none}
+  .bar>*{pointer-events:auto}
+  .card{background:rgba(255,255,255,.95);border:1px solid #d6d9dc;border-radius:12px;padding:10px 14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+  h1{font-size:16px;margin:0 0 2px;font-weight:600}
+  .sub{font-size:12px;color:#555}
+  button{font:inherit;font-size:13px;border:1px solid #c9cdd1;background:#fff;border-radius:8px;padding:7px 11px;cursor:pointer}
+  button.on{background:#0f6e56;color:#fff;border-color:#0f6e56}
+  .legend{position:fixed;left:12px;bottom:12px;font-size:12px;line-height:1.6;max-width:310px}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+  label{font-size:13px;display:flex;gap:6px;align-items:center}
+  .drive{position:fixed;right:12px;bottom:12px;width:min(420px,calc(100vw - 24px));font-size:13px}
+  .drive input[type=range]{width:100%;margin:8px 0 4px;accent-color:#0f6e56;height:28px}
+  .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .read{font-variant-numeric:tabular-nums}
+  .ok{color:#0f6e56;font-weight:600}.bad{color:#b3261e;font-weight:600}
+  @media (max-width:720px){.legend{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar">
+  <div class="card"><h1>Entrada de garaje – rampa 32 cm en 3,70 m</h1><div class="sub">Arrastra para girar · rueda o pellizco para zoom · clic derecho para mover</div></div>
+  <div class="card" style="display:flex;gap:6px;flex-wrap:wrap">
+    <button data-v="calle" class="on">Desde la calle</button>
+    <button data-v="lado">Corte lateral</button>
+    <button data-v="adentro">Desde adentro</button>
+    <button data-v="arriba">Planta</button>
+  </div>
+  <div class="card" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <button data-ver="v1" class="on">V1 · rampa continua</button>
+    <button data-ver="v2">V2 · rampas cortas + descansos</button>
+    <label id="rlenBox" style="opacity:.45">Largo de cada rampa: <input type="range" id="rlen" min="40" max="80" step="5" value="50" style="width:110px;accent-color:#0f6e56"> <b id="rlenV">50 cm</b></label>
+  </div>
+  <div class="card" style="display:flex;gap:12px;flex-wrap:wrap">
+    <label><input type="checkbox" id="tramos" checked> Tramos en color</label>
+    <label><input type="checkbox" id="exag"> Exagerar altura ×4</label>
+    <label><input type="checkbox" id="mur" checked> Lado derecho</label>
+    <label><input type="checkbox" id="cinta" checked> Flexómetro</label>
+    <label><input type="checkbox" id="div" checked> Muro garaje / antejardín der.</label>
+    <label>Moto: <select id="motoPos" style="font:inherit;font-size:13px;padding:3px"><option value="fondo">al fondo</option><option value="der">antejardín derecho, de lado</option></select></label>
+  </div>
+</div>
+<div class="legend card" id="legend"><div id="legRows"></div>
+  <div style="color:#666;margin-top:4px">Anchos y fondo del interior son aproximados; alturas y distancias de la rampa son las del diseño.</div>
+</div>
+<div class="drive card">
+  <div class="row"><b>Conducir la Tracker</b>
+    <label><input type="checkbox" id="rev"> Entrar en reversa</label></div>
+  <input type="range" id="pos" min="-1.8" max="7.6" step="0.005" value="-1.8">
+  <div class="row read"><span id="rPos"></span><span id="rAng"></span></div>
+  <div class="row read" style="margin-top:2px"><span id="rClr"></span>
+    <span style="display:flex;gap:6px"><button id="back">◀</button><button id="play">▶ Entrar</button><button id="fwd">▶</button></span></div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdfe7ee);
+const world=new THREE.Group();world.scale.x=-1;world.position.x=2.68;
+const camera=new THREE.PerspectiveCamera(45,1,0.05,200);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x9a958c,1.15));
+const sun=new THREE.DirectionalLight(0xfff6ea,1.4);
+sun.position.set(-4,9,-7);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,far:40});
+scene.add(sun);
+
+// ---------- Texturas dibujadas (sin imágenes externas) ----------
+function tex(size,draw,rx,ry){const c=document.createElement('canvas');c.width=c.height=size;draw(c.getContext('2d'),size);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;}
+function circleTile(g,s){ // baldosa de círculos del andén
+  g.fillStyle='#d8d3cb';g.fillRect(0,0,s,s);
+  const cx=s/2,cy=s/2;
+  [[.48,'#5d6064'],[.44,'#e9e5de'],[.38,'#8d8f92'],[.33,'#d6cfc4'],[.26,'#a7a29a'],[.2,'#ece8e2'],[.12,'#7c7f83'],[.07,'#e4ded5']]
+    .forEach(([r,c])=>{g.fillStyle=c;g.beginPath();g.arc(cx,cy,r*s,0,7);g.fill();});
+  g.strokeStyle='#5d6064';g.lineWidth=s*.012;g.beginPath();g.moveTo(cx-s*.07,cy);g.lineTo(cx+s*.07,cy);g.moveTo(cx,cy-s*.07);g.lineTo(cx,cy+s*.07);g.stroke();
+  g.fillStyle='#9a9c9e';[[0,0],[s,0],[0,s],[s,s]].forEach(([x,y])=>{g.beginPath();g.arc(x,y,s*.06,0,7);g.fill();});
+  g.strokeStyle='rgba(80,80,80,.35)';g.lineWidth=2;g.strokeRect(0,0,s,s);
+}
+function stone(g,s){ // enchape de piedra rosada de la fachada
+  g.fillStyle='#c9b2a6';g.fillRect(0,0,s,s);
+  const cols=['#dcc4b6','#d1b6a8','#e4d0c4','#c9ad9f','#d8c3b9','#c0a69a','#dfc8b6','#cbb5ab','#b9a8a0'];
+  let y=0;while(y<s){const h=s/16;let x=-Math.random()*40;while(x<s){const w=30+Math.random()*90;
+    g.fillStyle=cols[Math.floor(Math.random()*cols.length)];g.fillRect(x+1,y+1,w-2,h-2);x+=w;}y+=h;}
+  for(let i=0;i<4000;i++){g.fillStyle=`rgba(${Math.random()<.5?255:60},${Math.random()<.5?255:60},${Math.random()<.5?255:60},.05)`;g.fillRect(Math.random()*s,Math.random()*s,2,2);}
+}
+function floorTile(g,s){ // baldosa gris del interior
+  g.fillStyle='#bdb7b0';g.fillRect(0,0,s,s);
+  for(let i=0;i<5000;i++){const v=150+Math.random()*70;g.fillStyle=`rgba(${v},${v-4},${v-8},.35)`;g.fillRect(Math.random()*s,Math.random()*s,2,2);}
+  g.strokeStyle='#d9d4cd';g.lineWidth=3;g.strokeRect(0,0,s,s);
+}
+function noise(base,amp){return (g,s)=>{g.fillStyle=base;g.fillRect(0,0,s,s);
+  for(let i=0;i<9000;i++){const v=Math.random()*amp;g.fillStyle=`rgba(${v},${v},${v},.12)`;g.fillRect(Math.random()*s,Math.random()*s,2,2);}};}
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,...o});
+const mAnden=new THREE.MeshStandardMaterial({map:tex(256,circleTile,20,2.5),roughness:.8});
+const mZocalo=new THREE.MeshStandardMaterial({map:tex(256,circleTile,6,0.6),roughness:.8});
+const mFacade=new THREE.MeshStandardMaterial({map:tex(512,stone,2.5,1.4),roughness:.9});
+const mFloor=new THREE.MeshStandardMaterial({map:tex(128,floorTile,8,24),roughness:.6});
+const mStreet=new THREE.MeshStandardMaterial({map:tex(256,noise('#55585c',255),10,4),roughness:.95});
+const mCurb=M(0x9c9a95);
+const mConcReal=new THREE.MeshStandardMaterial({map:tex(256,noise('#a5a6a4',255),6,4),roughness:.95});
+const mWall=M(0xf3f3f1), mGrate=M(0x2f2f2f,{metalness:.6,roughness:.4}), mDoor=M(0xf7f7f5,{metalness:.25,roughness:.5}),
+      mCar=M(0xb9bec3,{metalness:.2,roughness:.4}), mGlass=M(0x20262c,{roughness:.15}), mTire=M(0x161616), mRim=M(0xb8bcc0,{metalness:.8,roughness:.3}),
+      mMoto=M(0x141414,{roughness:.45}), mCol=M(0xeeeeec), mReja=M(0xf5f5f5,{metalness:.2,roughness:.5}), mGold=M(0xc79a3c,{metalness:.7,roughness:.3}),
+      mLight=M(0xeef3f8,{emissive:0x666666}), mRed=M(0x9b1c1c,{emissive:0x300000});
+const segCols=[M(0x8c8f93),M(0x4caf7d),M(0xf2a93b),M(0x4a8fe0)];
+
+// Ejes: x = ancho (0 a 2,68 = vano de fachada), y = altura, z = profundidad (0 = borde de la reja, + hacia adentro)
+const W=2.68, T=0.15, H=2.4;
+function box(w,h,d,mat,x,y,z,parent=world){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x+w/2,y+h/2,z+d/2);m.castShadow=m.receiveShadow=true;parent.add(m);return m;}
+
+// ---------- Calle y andén ----------
+box(14,0.1,12,mStreet,-5,-0.25,-13.5);
+box(14,0.15,0.12,mCurb,-5,-0.15,-1.62);
+box(14,0.15,1.5,mAnden,-5,-0.15,-1.5);
+
+// ---------- Rampa (dos versiones) ----------
+const VERS={
+  v1:{pts:[[0,0],[0.2,0],[1.2,0.06],[2.7,0.24],[3.7,0.32]],cols:['#8c8f93','#4caf7d','#f2a93b','#4a8fe0']},
+  v2:{pts:null,cols:['#8c8f93','#4caf7d','#a9dcc0','#f2a93b','#f6d39b','#4a8fe0']}
+};
+let VER='v1', PROF=VERS.v1.pts;
+function makeV2(r){const d=(3.5-3*r)/2;let z=0.2;const p=[[0,0],[0.2,0]];
+  [[0.11,d],[0.22,d],[0.32,0]].forEach(([y,l])=>{z+=r;p.push([+z.toFixed(3),y]);if(l>0){z+=l;p.push([+z.toFixed(3),y]);}});return p;}
+VERS.v2.pts=makeV2(0.5);
+const raised=new THREE.Group();world.add(raised);
+const rampGrp=new THREE.Group();raised.add(rampGrp);
+let segs=[];
+function buildRamp(){
+  rampGrp.clear();segs=[];
+  const v=VERS[VER];PROF=v.pts;
+  for(let i=1;i<PROF.length;i++){
+    const [z0,y0]=PROF[i-1],[z1,y1]=PROF[i];
+    const sh=new THREE.Shape();sh.moveTo(z0,-0.15);sh.lineTo(z0,y0);sh.lineTo(z1,y1);sh.lineTo(z1,-0.15);sh.lineTo(z0,-0.15);
+    const g=new THREE.ExtrudeGeometry(sh,{depth:W,bevelEnabled:false});g.rotateY(-Math.PI/2);g.translate(W,0,0);
+    const mat=M(new THREE.Color(v.cols[i-1]));
+    const m=new THREE.Mesh(g,document.getElementById('tramos').checked?mat:mConcReal);m.castShadow=m.receiveShadow=true;rampGrp.add(m);
+    segs.push({m,mat,z0,y0,z1,y1,col:v.cols[i-1]});
+  }
+  box(W,0.006,0.14,mGrate,0,0.001,0.03,rampGrp);
+  const fmt=n=>(Math.round(n*10+1e-6)/10).toFixed(1).replace('.0','').replace('.',',');
+  document.getElementById('legRows').innerHTML=segs.map((sg,i)=>{
+    const len=Math.round((sg.z1-sg.z0)*100), dy=Math.round((sg.y1-sg.y0)*100), pct=(sg.y1-sg.y0)/(sg.z1-sg.z0)*100;
+    const txt= i===0 ? `${Math.round(sg.z0*100)}–${Math.round(sg.z1*100)} cm: franja plana (puerta + rejilla)`
+      : dy===0 ? `${Math.round(sg.z0*100)}–${Math.round(sg.z1*100)} cm: descanso plano a +${Math.round(sg.y0*100)} cm`
+      : `${Math.round(sg.z0*100)}–${Math.round(sg.z1*100)} cm: rampa al ${fmt(pct)} % (${sg.y0?'+'+Math.round(sg.y0*100):'0'} → +${Math.round(sg.y1*100)})`;
+    return `<div><span class="sw" style="background:${sg.col}"></span>${txt}</div>`;}).join('');
+}
+box(W+0.15,0.47,6.15,mFloor,0,-0.15,3.7,raised);
+const rightFloor=new THREE.Group();raised.add(rightFloor);
+box(3.0,0.47,9.85,mFloor,W+T,-0.15,0,rightFloor);
+
+// ---------- Muros ----------
+box(T,H+0.6,10,mWall,-T,-0.15,0);
+const rightWall=new THREE.Group();world.add(rightWall);
+const divider=box(T,H+0.15,2.5,mWall,W,-0.15,0,rightWall);
+box(0.18,H+0.15,0.15,mWall,0,-0.15,2.5,rightWall);
+box(0.19,H+0.15,0.15,mWall,W-0.19,-0.15,2.5,rightWall);
+box(W,0.3,0.15,mWall,0,2.1,2.5,rightWall);
+box(0.3,H+0.15,0.3,mCol,W,-0.15,2.5,rightWall);
+// Tramo derecho de la fachada: zócalo de baldosa + reja blanca (se conserva)
+box(3.0,0.47,0.14,mZocalo,W+T,-0.15,-0.14,rightWall);
+for(let i=0;i<24;i++) box(0.022,2.05,0.022,mReja,W+T+0.06+i*0.122,0.32,-0.08,rightWall);
+[0.55,1.25,2.3].forEach(y=>box(3.0,0.03,0.03,mReja,W+T,y,-0.09,rightWall));
+// Fachada superior en piedra
+box(W+3.3,1.6,0.2,mFacade,-T,2.4,-0.2);
+box(W+0.15,0.36,0.04,mWall,-0.075,2.4,-0.24);
+// Puerta enrollable
+box(W,0.32,0.36,mDoor,0,2.08,-0.18);
+for(let i=0;i<10;i++) box(W,0.05,0.02,mDoor,0,1.55+i*0.053,-0.06);
+box(0.05,2.1,0.08,mGrate,-0.03,0,-0.1); box(0.05,2.1,0.08,mGrate,W-0.02,0,-0.1);
+
+// ---------- Terreno (para que el carro siga el piso) ----------
+function hReal(z){
+  if(z< -1.62) return -0.15;
+  if(z< -1.5) return -0.15+(z+1.62)/0.12*0.15;  // borde del sardinel suavizado
+  if(z<0) return 0;
+  if(z>=3.7) return 0.32;
+  for(let i=1;i<PROF.length;i++){const [z1,y1]=PROF[i],[z0,y0]=PROF[i-1];if(z<=z1) return y0+(y1-y0)*(z-z0)/(z1-z0);}
+  return 0.32;
+}
+let K=1;
+const hC=z=>z<-0.3?-9:hReal(z); // el despeje solo se evalúa en la rampa (no en el sardinel)
+const hVis=z=>z>=0? hReal(z)*K : hReal(z);
+
+// ---------- Tracker (largo 4,27 · ancho 1,79 · alto 1,63 · entre ejes 2,57 · despeje 15,7 cm) ----------
+const L=4.27, WB=2.57, OH=(L-WB)/2, CLR=0.157, R=0.33;
+const car=new THREE.Group(); const body=new THREE.Group(); car.add(body);
+// origen: centro entre ejes, a nivel del piso; +z = frente
+const cb=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;body.add(m);return m;};
+cb(1.79,0.55,L,mCar,0,CLR+0.275,0);
+cb(1.74,0.12,L-0.5,mCar,0,CLR+0.61,-0.1);
+cb(1.62,0.48,2.35,mGlass,0,CLR+0.91,-0.25);
+cb(1.6,0.07,2.15,mCar,0,CLR+1.17,-0.3);
+cb(1.5,0.2,0.03,mGlass,0,CLR+0.36,L/2+0.005);               // parrilla
+cb(0.22,0.07,0.03,mGold,0,CLR+0.4,L/2+0.02);                // emblema
+cb(0.42,0.08,0.03,mLight,-0.62,CLR+0.55,L/2+0.01);cb(0.42,0.08,0.03,mLight,0.62,CLR+0.55,L/2+0.01);
+cb(0.38,0.1,0.03,mRed,-0.66,CLR+0.62,-L/2-0.01);cb(0.38,0.1,0.03,mRed,0.66,CLR+0.62,-L/2-0.01);
+[WB/2,-WB/2].forEach(z=>[-0.8,0.8].forEach(x=>{
+  const t=new THREE.Mesh(new THREE.CylinderGeometry(R,R,0.22,28),mTire);t.rotation.z=Math.PI/2;t.position.set(x,R,z);t.castShadow=true;body.add(t);
+  const r=new THREE.Mesh(new THREE.CylinderGeometry(0.2,0.2,0.225,20),mRim);r.rotation.z=Math.PI/2;r.position.set(x,R,z);body.add(r);
+}));
+const carWrap=new THREE.Group();carWrap.position.x=W/2;carWrap.add(car);world.add(carWrap);
+
+// ---------- Moto CBF150 (largo 2,09 · ancho 0,75) ----------
+const moto=new THREE.Group();world.add(moto);
+const mb=(w,h,d,mat,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;moto.add(m);};
+mb(0.28,0.5,1.25,mMoto,0,0.62,-0.05);mb(0.44,0.34,0.44,mMoto,0,1.1,0.7);mb(0.75,0.04,0.04,mRim,0,1.08,-0.7);
+[[-0.75,0.1],[0.6,0.12]].forEach(([z,w])=>{const t=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,w,24),mTire);t.rotation.z=Math.PI/2;t.position.set(0,0.3,z);t.castShadow=true;moto.add(t);});
+function placeMoto(){
+  if(document.getElementById('motoPos').value==='der'){moto.position.set(W+T+1.4,0.32*K,1.0);moto.rotation.y=Math.PI/2;}
+  else{moto.position.set(W/2,0.32*K,8.75);moto.rotation.y=0;}
+}
+
+// ---------- Marcas de altura ----------
+function label(txt,col='#0f6e56'){
+  const f='bold 40px system-ui,sans-serif';const m=document.createElement('canvas').getContext('2d');m.font=f;
+  const w=Math.max(256,Math.ceil(m.measureText(txt).width)+56);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=96;const g=cv.getContext('2d');
+  g.fillStyle='rgba(255,255,255,.93)';g.beginPath();g.roundRect(4,8,w-8,80,16);g.fill();
+  g.strokeStyle=col;g.lineWidth=4;g.stroke();
+  g.fillStyle=col;g.font=f;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,w/2,50);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));
+  s.userData.ar=w/96;s.scale.set(0.23*w/96,0.23,1);s.renderOrder=10;return s;
+}
+const marks=new THREE.Group();world.add(marks);
+function placeMarks(){
+  marks.clear();
+  const fmt=n=>(Math.round(n*10+1e-6)/10).toFixed(1).replace('.0','').replace('.',',');
+  // alturas al final de cada rampa
+  const hp=[[0,0]];segs.forEach(sg=>{if(sg.y1!==sg.y0) hp.push([sg.z1,sg.y1]);});
+  hp.forEach(([z,y])=>{const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.6,8),M(0x0f6e56));
+    pole.position.set(-0.05,y*K+0.3,z);const lab=label(y?`+${Math.round(y*100)} cm`:'0 cm');lab.position.set(-0.05,y*K+0.72,z);marks.add(pole,lab);});
+  segs.forEach((sg,i)=>{if(i===0)return;const len=Math.round((sg.z1-sg.z0)*100),pct=(sg.y1-sg.y0)/(sg.z1-sg.z0)*100;
+    const l=label(pct?`${len} cm al ${fmt(pct)}%`:`${len} cm plano`,sg.col);l.scale.set(0.24*l.userData.ar,0.24,1);
+    l.position.set(W+0.05,sg.y1*K+0.45+(i%2)*0.32,(sg.z0+sg.z1)/2);marks.add(l);});
+}
+// ---------- Flexómetro (desde el borde de la reja hacia adentro) ----------
+const TAPE_L=9.8;
+const tapeTex=(()=>{const c=document.createElement('canvas');c.width=8192;c.height=96;const g=c.getContext('2d');
+  g.fillStyle='#f4c430';g.fillRect(0,0,c.width,c.height);const px=c.width/(TAPE_L*100);
+  for(let cm=0;cm<=TAPE_L*100;cm++){const x=cm*px;
+    const L= cm%100===0?60: cm%50===0?46: cm%10===0?32: cm%5===0?20: cm%1===0?10:0;
+    g.fillStyle= cm%100===0?'#b3261e':'#111';g.fillRect(x-(cm%10===0?1.5:0.6),0,cm%10===0?3:1.2,L);
+    if(cm%10===0&&cm>0){g.font=(cm%50===0?'bold 30px':'22px')+' system-ui,sans-serif';g.textAlign='center';g.fillStyle=cm%100===0?'#b3261e':'#111';g.fillText(String(cm),x,90);}}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;return t;})();
+const tapeMat=new THREE.MeshBasicMaterial({map:tapeTex,side:THREE.DoubleSide});
+const tape=new THREE.Group();world.add(tape);
+function buildTape(){
+  tape.clear();
+  const N=Math.round(TAPE_L/0.02), pos=[], uv=[], idx=[], x=W+0.012, hgt=0.1;
+  for(let i=0;i<=N;i++){const z=i*0.02, y=hVis(Math.min(z,9.79))+0.003;
+    pos.push(x,y+hgt,z, x,y,z); uv.push(z/TAPE_L,1, z/TAPE_L,0);
+    if(i<N){const a=i*2;idx.push(a,a+1,a+2, a+1,a+3,a+2);}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);
+  tape.add(new THREE.Mesh(g,tapeMat));
+  for(let cm=50;cm<=950;cm+=50){const z=cm/100;const l=label(`${cm}`,cm%100===0?'#b3261e':'#7a5c00');l.scale.set(0.13*l.userData.ar,0.13,1);l.material.depthTest=true;
+    l.position.set(x+0.02,hVis(z)+0.24,z);tape.add(l);
+    const tick=new THREE.Mesh(new THREE.BoxGeometry(0.004,0.12,0.006),new THREE.MeshBasicMaterial({color:cm%100===0?0xb3261e:0x7a5c00}));
+    tick.position.set(x+0.01,hVis(z)+0.16,z);tape.add(tick);}
+}
+
+// ---------- Conducción ----------
+const $=id=>document.getElementById(id);
+const slider=$('pos');
+function clearanceAt(rearZ,frontZ,hr,hf){ // despeje mínimo real (cm) bajo el chasis y en voladizos
+  let min=99;
+  for(let i=0;i<=40;i++){const z=rearZ+(frontZ-rearZ)*i/40;const base=hr+(hf-hr)*(z-rearZ)/(frontZ-rearZ);min=Math.min(min,base+CLR-hC(z));}
+  const slope=(hf-hr)/(frontZ-rearZ), dir=Math.sign(frontZ-rearZ);
+  for(let i=1;i<=10;i++){const d=OH*i/10;
+    let z=frontZ+dir*d;min=Math.min(min,hf+slope*(z-frontZ)+0.27-hC(z));
+    z=rearZ-dir*d;min=Math.min(min,hr+slope*(z-rearZ)+0.30-hC(z));}
+  return min*100;
+}
+function placeCar(){
+  const inner=+slider.value, rev=$('rev').checked;          // inner = extremo del carro que va más adentro
+  const zIn=inner-OH, zOut=inner-OH-WB;                      // eje interior y eje exterior
+  const hIn=hReal(zIn), hOut=hReal(zOut);
+  const vIn=hVis(zIn), vOut=hVis(zOut);
+  const pitch=Math.atan2(vIn-vOut,WB);
+  car.rotation.set(0,rev?Math.PI:0,0);
+  carWrap.position.set(W/2,(vIn+vOut)/2,(zIn+zOut)/2);
+  carWrap.rotation.set(-pitch,0,0);
+  const clr=clearanceAt(zOut,zIn,hOut,hIn);
+  const realPitch=Math.atan2(hIn-hOut,WB)*180/Math.PI;
+  const outer=inner-L;
+  $('rPos').textContent = inner<0 ? `En la calle: faltan ${(-inner*100).toFixed(0)} cm para la reja`
+    : outer<0 ? `Entrando: ${(inner*100).toFixed(0)} cm adentro · ${(-outer*100).toFixed(0)} cm aún afuera`
+    : `Guardado: cola a ${(outer*100).toFixed(0)} cm de la reja`;
+  $('rAng').textContent=`Inclinación ${realPitch.toFixed(1)}°`;
+  $('rClr').innerHTML = clr>50 ? 'Despeje en rampa: —' : clr<0 ? `<span class="bad">Roza: ${clr.toFixed(1)} cm</span>`
+    : `Despeje en rampa: <span class="${clr<5?'bad':'ok'}">${clr.toFixed(1)} cm</span>`;
+}
+slider.oninput=placeCar; $('rev').onchange=placeCar;
+let playing=0;
+$('play').onclick=()=>{playing = playing? 0 : (+slider.value>=7.5? -1 : 1); $('play').textContent=playing?'■ Parar':'▶ Entrar';};
+function nudge(d){slider.value=Math.min(7.6,Math.max(-1.8,+slider.value+d));placeCar();}
+let hold=null;
+[['back',-0.02],['fwd',0.02]].forEach(([id,d])=>{const b=$(id);
+  const start=e=>{e.preventDefault();nudge(d);clearInterval(hold);hold=setInterval(()=>nudge(d),30);};
+  const stop=()=>clearInterval(hold);
+  b.addEventListener('pointerdown',start);['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,stop));});
+addEventListener('keydown',e=>{if(e.key==='ArrowUp')nudge(0.03);if(e.key==='ArrowDown')nudge(-0.03);});
+
+// ---------- Controles ----------
+function setTramos(on){segs.forEach(s=>s.m.material=on?s.mat:mConcReal);$('legend').style.opacity=on?1:.45;}
+$('tramos').onchange=e=>setTramos(e.target.checked);
+$('exag').onchange=e=>{K=e.target.checked?4:1;raised.scale.y=K;placeMoto();placeMarks();buildTape();placeCar();};
+$('cinta').onchange=e=>tape.visible=e.target.checked;
+$('div').onchange=e=>divider.visible=e.target.checked;
+$('motoPos').onchange=e=>{placeMoto();moto.visible=$('mur').checked||e.target.value!=='der';if(e.target.value==='der'){divider.visible=false;$('div').checked=false;}};
+$('rlen').oninput=e=>{const r=+e.target.value;$('rlenV').textContent=r+' cm';VERS.v2.pts=makeV2(r/100);setVer('v2');};
+function setVer(v){VER=v;$('rlenBox').style.opacity=v==='v2'?1:.45;buildRamp();placeMarks();buildTape();placeCar();
+  document.querySelectorAll('[data-ver]').forEach(b=>b.classList.toggle('on',b.dataset.ver===v));}
+document.querySelectorAll('[data-ver]').forEach(b=>b.onclick=()=>setVer(b.dataset.ver));
+const setRight=v=>{rightWall.visible=v;rightFloor.visible=v;$('mur').checked=v;if(v)divider.visible=$('div').checked;moto.visible=v||$('motoPos').value!=='der';};
+$('mur').onchange=e=>setRight(e.target.checked);
+
+const views={
+  calle:{p:[-3.2,3.0,-9.5],t:[1.34,0.4,1.5]},
+  lado:{p:[-6.5,1.1,2.0],t:[1.34,0.3,2.0]},
+  adentro:{p:[1.34,1.9,9.4],t:[1.34,0.4,0]},
+  arriba:{p:[1.34,15,2.5],t:[1.34,0,2.5]}
+};
+function go(v){const s=views[v];camera.position.set(...s.p);controls.target.set(...s.t);controls.update();
+  document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  setRight(v!=='lado');}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+
+scene.add(world);
+buildRamp();placeMarks();buildTape();placeMoto();placeCar();go('calle');
+
+function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+renderer.setAnimationLoop(()=>{
+  if(playing){let v=+slider.value+playing*0.012;
+    if(v>=7.6||v<=-1.8){v=Math.min(7.6,Math.max(-1.8,v));playing=0;$('play').textContent='▶ Entrar';}
+    slider.value=v;placeCar();}
+  controls.update();renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
